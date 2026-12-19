@@ -1,0 +1,18 @@
+{
+  "name": "node-agent-utils",
+  "version": "0.1.0",
+  "description": "Small dependency-free Node utilities for long-running automation on Windows: atomic writes, hidden child processes, log rotation, hang-detecting vitest runner",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "vitest-reliable": "bin/vitest-reliable.mjs" },
+  "exports": {
+    "./atomic-write": "./lib/atomic-write.mjs",
+    "./log-rotate": "./lib/log-rotate.mjs",
+    "./idle-run": "./lib/idle-run.mjs",
+    "./infra-failure": "./lib/infra-failure.mjs",
+    "./win-hide": { "import": "./lib/win-hide.mjs", "require": "./lib/win-hide.cjs" }
+  },
+  "files": ["lib", "bin"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test" }
+}
