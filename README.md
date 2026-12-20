@@ -70,6 +70,10 @@ node --test
 - `log-rotate` reads the whole file into memory to gzip it; keep the budget reasonable.
 - `vitest-reliable` kills the process tree with `taskkill` on Windows; on POSIX it kills only the shell it spawned. Re-running failed files can hide a genuinely order-dependent test. Output parsing follows vitest's current text format.
 
+## More from Kutup Labs
+
+Other tools: [github.com/kutuplabs](https://github.com/kutuplabs). Turkish finance and regulation data APIs: [apify.com/kutuplabs](https://apify.com/kutuplabs).
+
 ## License
 
 MIT
