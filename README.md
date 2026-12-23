@@ -1,5 +1,7 @@
 # node-agent-utils
 
+<img src="https://github.com/kutuplabs.png?size=96" width="48" alt="Kutup Labs"> **By Kutup Labs** · free and open source
+
 Four small, dependency-free Node utilities that came out of running unattended automation (agents, scheduled jobs) on Windows. Each one is a single file you can copy. Node 18+.
 
 | File | What it does |
@@ -8,6 +10,14 @@ Four small, dependency-free Node utilities that came out of running unattended a
 | `lib/win-hide.cjs` / `.mjs` | Makes every child process (and their children) start without a console window |
 | `lib/log-rotate.mjs` | Size-based rotate + gzip for logs appended by a writer you do not control |
 | `bin/vitest-reliable.mjs` | Runs vitest, kills it when it hangs silently, retries infrastructure failures once |
+
+## Sample output
+
+`log-rotate` on a 40 KB log with a 1 KB budget (real run):
+
+```text
+[log-rotate] big.log rotated and compressed (40000 bytes > 1024 budget)
+```
 
 ## Install
 
@@ -69,6 +79,12 @@ node --test
 - `win-hide` monkey-patches `child_process` globally and only reaches grandchildren that are Node processes. It has no effect outside Windows.
 - `log-rotate` reads the whole file into memory to gzip it; keep the budget reasonable.
 - `vitest-reliable` kills the process tree with `taskkill` on Windows; on POSIX it kills only the shell it spawned. Re-running failed files can hide a genuinely order-dependent test. Output parsing follows vitest's current text format.
+
+## Price
+
+| Edition | Price |
+|---|---|
+| This repository (MIT) | Free |
 
 ## More from Kutup Labs
 
