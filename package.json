@@ -1,6 +1,6 @@
 {
   "name": "node-agent-utils",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Small dependency-free Node utilities for long-running automation on Windows: atomic writes, hidden child processes, log rotation, hang-detecting vitest runner",
   "type": "module",
   "license": "MIT",

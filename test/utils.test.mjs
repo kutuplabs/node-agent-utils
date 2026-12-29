@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, symlinkSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tmpNameFor, writeJsonAtomicSync } from '../lib/atomic-write.mjs';
 import { rotateLog, readLogWithRotated } from '../lib/log-rotate.mjs';
-import { idleRun } from '../lib/idle-run.mjs';
+import { idleRun, quoteArg } from '../lib/idle-run.mjs';
 import { hasInfraFailure, failedTestFiles } from '../lib/infra-failure.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'agent-utils-'));
@@ -71,4 +72,21 @@ test('win-hide: works from a folder with a space, and accepts undefined or null 
   const r = spawnSync(process.execPath, ['--require', hide, app], { encoding: 'utf8', env });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stdout.trim().split(/\s+/).sort(), ['a', 'b', 'ctrue']);
+});
+
+test('log-rotate CLI works through a linked folder, which is how npm installs a local path', () => {
+  const at = mkdtempSync(join(tmpdir(), 'linked '));
+  symlinkSync(fileURLToPath(new URL('..', import.meta.url)), join(at, 'pkg'), 'junction');
+  const log = join(at, 'b.log');
+  writeFileSync(log, 'x'.repeat(200));
+  const r = spawnSync(process.execPath, [join(at, 'pkg', 'lib', 'log-rotate.mjs'), '--file', log, '--max-bytes', '100'], { encoding: 'utf8' });
+  assert.match(r.stdout, /rotated and compressed/);
+  assert.equal(existsSync(`${log}.1.gz`), true);
+});
+
+test('arguments and failed files with spaces stay in one piece', async () => {
+  assert.equal(quoteArg('src/a.test.ts'), 'src/a.test.ts');
+  const r = await idleRun(['node', '-p', 'process.argv.length', '--', 'a b & c'].map((a) => quoteArg(a)).join(' '), { idleMs: 10_000 });
+  assert.equal(r.stdout.trim(), '2');
+  assert.deepEqual(failedTestFiles(' FAIL  my dir/a.test.ts > x\n FAIL  |unit| src/b.test.ts > y\n'), ['my dir/a.test.ts']);
 });

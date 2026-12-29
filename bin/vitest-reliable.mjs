@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Hang-detecting, retry-once wrapper around `npx vitest run`. Extra arguments are passed to vitest.
-import { idleRun } from '../lib/idle-run.mjs';
+import { idleRun, quoteArg } from '../lib/idle-run.mjs';
 import { hasInfraFailure, failedTestFiles } from '../lib/infra-failure.mjs';
 
 const extraArgs = process.argv.slice(2);
@@ -16,7 +16,7 @@ const forward = (stream, text) => stream.write((text || '').split('\n').filter((
 
 async function runVitest() {
   console.log('Running vitest...');
-  const r = await idleRun(['npx', 'vitest', 'run', REPORTER, ...extraArgs].join(' '), { idleMs: IDLE_MS });
+  const r = await idleRun(['npx', 'vitest', 'run', REPORTER, ...extraArgs.map((a) => quoteArg(a))].join(' '), { idleMs: IDLE_MS });
   if (r.hung) {
     const last = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').slice(-5).join('\n');
     console.log(`\n[vitest-reliable] HUNG: no output for ${IDLE_MS / 1000} s, process tree killed. Last lines:\n${last}\n`);
@@ -81,7 +81,7 @@ if (isInfraFailure) {
   const files = failedTestFiles(output);
   if (!files.length) process.exit(result.status || 1);
   console.log(`\n[vitest-reliable] RE-RUN: first pass failed in ${files.length} file(s); re-running them with one worker...\n`);
-  const rerun = await idleRun(['npx', 'vitest', 'run', REPORTER, ...files].join(' '), {
+  const rerun = await idleRun(['npx', 'vitest', 'run', REPORTER, ...files.map((f) => quoteArg(f))].join(' '), {
     idleMs: IDLE_MS, env: { ...process.env, VITEST_MAX_WORKERS: '1' },
   });
   forward(process.stdout, rerun.stdout);
