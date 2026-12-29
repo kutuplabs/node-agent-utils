@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -55,4 +56,19 @@ test('infra-failure: signatures and failed-file extraction', () => {
   assert.equal(hasInfraFailure('Error: Worker exited unexpectedly'), true);
   assert.equal(hasInfraFailure('AssertionError: expected 1 to be 2'), false);
   assert.deepEqual(failedTestFiles(' FAIL  src/a.test.ts > x\n FAIL  src/a.test.ts > y\n FAIL  lib/b.spec.mjs > z\n'), ['src/a.test.ts', 'lib/b.spec.mjs']);
+});
+
+test('win-hide: works from a folder with a space, and accepts undefined or null options before a callback', () => {
+  const at = mkdtempSync(join(tmpdir(), 'win hide '));
+  const hide = join(at, 'win-hide.cjs');
+  copyFileSync(new URL('../lib/win-hide.cjs', import.meta.url), hide);
+  const app = join(at, 'app.cjs');
+  writeFileSync(app, `const cp = require('child_process'); const cb = (e, out) => console.log(e || out.trim());
+    cp.exec('echo a', undefined, cb); cp.exec('echo b', null, cb);
+    console.log(cp.spawnSync(process.execPath, ['-p', "'c' + !!require('child_process').__winHide"], { encoding: 'utf8' }).stdout.trim());`);
+  const env = { ...process.env };
+  delete env.NODE_OPTIONS;
+  const r = spawnSync(process.execPath, ['--require', hide, app], { encoding: 'utf8', env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split(/\s+/).sort(), ['a', 'b', 'ctrue']);
 });
