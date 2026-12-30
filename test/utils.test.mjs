@@ -53,6 +53,19 @@ test('idleRun: a normal command returns its output; a silent one is killed and f
   assert.deepEqual([hung.status, hung.hung], [1, true]);
 });
 
+// npx starts vitest as a grandchild that inherits the output pipe; killing only the shell left the run hanging.
+test('idleRun: a silent grandchild is killed too, and the run ends', { timeout: 20_000 }, async () => {
+  const pidFile = join(dir, 'grandchild.pid');
+  const app = join(dir, 'parent.mjs');
+  writeFileSync(app, `import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs';
+const c = spawn(process.execPath, ['-e', 'setTimeout(()=>{},60000)'], { stdio: 'inherit' });
+writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setTimeout(()=>{},60000);`);
+  const r = await idleRun(`node ${quoteArg(app)}`, { idleMs: 2_000 });
+  assert.deepEqual([r.status, r.hung], [1, true]);
+  await new Promise((ok) => setTimeout(ok, 500));
+  assert.throws(() => process.kill(Number(readFileSync(pidFile, 'utf8')), 0));
+});
+
 test('infra-failure: signatures and failed-file extraction', () => {
   assert.equal(hasInfraFailure('Error: Worker exited unexpectedly'), true);
   assert.equal(hasInfraFailure('AssertionError: expected 1 to be 2'), false);

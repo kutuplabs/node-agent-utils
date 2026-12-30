@@ -78,7 +78,7 @@ node --test
 - `atomic-write` is synchronous and busy-waits up to ~250 ms in total while retrying; do not use it on a hot async path. It does not fsync.
 - `win-hide` monkey-patches `child_process` globally and only reaches grandchildren that are Node processes. It has no effect outside Windows.
 - `log-rotate` reads the whole file into memory to gzip it; keep the budget reasonable.
-- `vitest-reliable` kills the process tree with `taskkill` on Windows; on POSIX it kills only the shell it spawned. Re-running failed files can hide a genuinely order-dependent test. Output parsing follows vitest's current text format.
+- `vitest-reliable` kills the process tree with `taskkill` on Windows and by process group on Linux and macOS. Re-running failed files can hide a genuinely order-dependent test. Output parsing follows vitest's current text format.
 
 ## Price
 
