@@ -85,6 +85,7 @@ node --test
 | Edition | Price |
 |---|---|
 | This repository (MIT) | Free |
+| [Windows Unattended Kit](https://buy.polar.sh/polar_cl_im3MoG1KqeJrASbHcwp3CtucsLPaklqOmQkt04Aumav): scheduled tasks that survive a reboot without a logged-on user, no console windows, a port watchdog. Its `win-hide` module is the same one you get here for free | $15, one time |
 
 ## More from Kutup Labs
 
