@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Hang-detecting, retry-once wrapper around `npx vitest run`. Extra arguments are passed to vitest.
 import { idleRun, quoteArg } from '../lib/idle-run.mjs';
-import { hasInfraFailure, failedTestFiles } from '../lib/infra-failure.mjs';
+import { hasInfraFailure, failedTestFiles, failuresExplained } from '../lib/infra-failure.mjs';
 
 const extraArgs = process.argv.slice(2);
 
@@ -77,19 +77,27 @@ if (isInfraFailure) {
 } else {
   // No infrastructure signature, but tests that spawn subprocesses can exceed their timeouts under
   // memory pressure, and the victim changes every run. The failed FILES are re-run once with a single
-  // worker: a deterministic failure stays red, a load-induced one goes green.
+  // worker: a deterministic failure stays red, a load-induced one goes green. When those files do not
+  // account for the whole red run, everything is re-run instead: a partial green would hide the rest.
   const files = failedTestFiles(output);
   if (!files.length) process.exit(result.status || 1);
-  console.log(`\n[vitest-reliable] RE-RUN: first pass failed in ${files.length} file(s); re-running them with one worker...\n`);
-  const rerun = await idleRun(['npx', 'vitest', 'run', REPORTER, ...files.map((f) => quoteArg(f))].join(' '), {
+  const partial = failuresExplained(output, files);
+  // Options are kept (--config, --root, --project...); leading file filters are replaced by the failed files.
+  const firstOption = extraArgs.findIndex((a) => a.startsWith('-'));
+  const options = firstOption < 0 ? [] : extraArgs.slice(firstOption);
+  const rerunArgs = partial ? [...files, ...options] : extraArgs;
+  console.log(partial
+    ? `\n[vitest-reliable] RE-RUN: first pass failed in ${files.length} file(s); re-running them with one worker...\n`
+    : '\n[vitest-reliable] RE-RUN: the failed files do not explain the whole failure; re-running everything with one worker...\n');
+  const rerun = await idleRun(['npx', 'vitest', 'run', REPORTER, ...rerunArgs.map((a) => quoteArg(a))].join(' '), {
     idleMs: IDLE_MS, env: { ...process.env, VITEST_MAX_WORKERS: '1' },
   });
   forward(process.stdout, rerun.stdout);
   forward(process.stderr, rerun.stderr);
   if (rerun.status === 0) {
-    console.log(`\n[vitest-reliable] RE-RUN PASSED: ${files.length} file(s) passed with one worker.`);
+    console.log(`\n[vitest-reliable] RE-RUN PASSED: ${partial ? `${files.length} file(s)` : 'the whole run'} passed with one worker.`);
     process.exit(0);
   }
-  console.error('\n[vitest-reliable] REAL FAILURE: the failed files are still red with one worker.');
+  console.error('\n[vitest-reliable] REAL FAILURE: still red with one worker.');
   process.exit(rerun.status || 1);
 }

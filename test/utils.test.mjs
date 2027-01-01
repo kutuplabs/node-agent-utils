@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, symlinkSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
@@ -9,8 +9,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpNameFor, writeJsonAtomicSync } from '../lib/atomic-write.mjs';
 import { rotateLog, readLogWithRotated } from '../lib/log-rotate.mjs';
-import { idleRun, quoteArg } from '../lib/idle-run.mjs';
-import { hasInfraFailure, failedTestFiles } from '../lib/infra-failure.mjs';
+import { idleRun, killTree, quoteArg } from '../lib/idle-run.mjs';
+import { hasInfraFailure, failedTestFiles, failuresExplained } from '../lib/infra-failure.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'agent-utils-'));
 
@@ -101,5 +101,54 @@ test('arguments and failed files with spaces stay in one piece', async () => {
   assert.equal(quoteArg('src/a.test.ts'), 'src/a.test.ts');
   const r = await idleRun(['node', '-p', 'process.argv.length', '--', 'a b & c'].map((a) => quoteArg(a)).join(' '), { idleMs: 10_000 });
   assert.equal(r.stdout.trim(), '2');
-  assert.deepEqual(failedTestFiles(' FAIL  my dir/a.test.ts > x\n FAIL  |unit| src/b.test.ts > y\n'), ['my dir/a.test.ts']);
+  assert.deepEqual(failedTestFiles(' FAIL  my dir/a.test.ts > x\n FAIL  |unit| src/b.test.ts > y\n'), ['my dir/a.test.ts', 'src/b.test.ts']);
+});
+
+test('failed files: any file name, coloured project labels, and files that did not load', () => {
+  assert.deepEqual(failedTestFiles(' FAIL  __tests__/b.js > x > y\n FAIL  c.test.js [ c.test.js ]\n'), ['__tests__/b.js', 'c.test.js']);
+  assert.deepEqual(failedTestFiles('\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[46m unit \u001b[49m a.test.js\u001b[2m > \u001b[22mk\n'), ['a.test.js']);
+});
+
+test('only failures that the failed files fully explain are settled by re-running those files', () => {
+  const sum = (s) => ` Test Files  ${s}\n      Tests  1 failed (1)\n`;
+  assert.equal(failuresExplained(sum('1 failed | 2 passed | 1 skipped (4)'), ['a.test.js']), true);
+  assert.equal(failuresExplained(sum('2 failed (2)'), ['a.test.js']), false);
+  assert.equal(failuresExplained(sum('1 failed (3)'), ['a.test.js']), false); // --bail: two files never ran
+  assert.equal(failuresExplained(`${sum('1 failed | 1 passed (2)')}     Errors  1 error\n`, ['a.test.js']), false);
+  assert.equal(failuresExplained(`      Coverage enabled with v8\n${sum('1 failed (1)')}`, ['a.test.js']), false);
+  assert.equal(failuresExplained('', []), false);
+});
+
+// cmd's `>>` opens the log without delete sharing, which is what blocks a rename on Windows.
+test('log rotate: a log that is still open leaves the older copies alone', { skip: process.platform !== 'win32' }, async () => {
+  const log = join(mkdtempSync(join(tmpdir(), 'busy-')), 'c.log');
+  for (const body of ['one', 'two']) { writeFileSync(log, body.repeat(50)); assert.equal(rotateLog(log, 10, 3).rotated, true); }
+  writeFileSync(log, 'now'.repeat(50));
+  const writer = spawn(`ping -n 30 127.0.0.1 >> "${log}"`, { shell: true, windowsHide: true });
+  try {
+    for (let i = 0; i < 100 && readFileSync(log).length === 150; i += 1) await new Promise((ok) => setTimeout(ok, 100));
+    for (let i = 0; i < 3; i += 1) assert.match(rotateLog(log, 10, 3).reason, /rotation failed/);
+  } finally {
+    killTree(writer.pid);
+  }
+  const copy = (n) => gunzipSync(readFileSync(`${log}.${n}.gz`)).toString().slice(0, 3);
+  assert.deepEqual([copy(1), copy(2), existsSync(`${log}.3.gz`), existsSync(log)], ['two', 'one', false, true]);
+});
+
+test('log rotate: a copy left by an interrupted run is stored before the current log', () => {
+  const log = join(mkdtempSync(join(tmpdir(), 'left ')), 'd.log');
+  writeFileSync(`${log}.rotating`, 'older');
+  writeFileSync(log, 'newer');
+  assert.equal(rotateLog(log, 1, 2).rotated, true);
+  assert.deepEqual([1, 2].map((n) => gunzipSync(readFileSync(`${log}.${n}.gz`)).toString()), ['newer', 'older']);
+  assert.equal(existsSync(`${log}.rotating`), false);
+});
+
+test('log-rotate CLI: a size it cannot read or an unknown option never rotates', () => {
+  const log = join(mkdtempSync(join(tmpdir(), 'args ')), 'e.log');
+  writeFileSync(log, 'small');
+  const cli = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL('../lib/log-rotate.mjs', import.meta.url)), ...a], { encoding: 'utf8' }).status;
+  assert.deepEqual([cli('--file', log, '--max-bytes', '10MB'), cli('--file', log, '--keep', '0'), cli('--file', log, '--max-byte', '1'), cli('--help')], [2, 2, 2, 0]);
+  assert.equal(existsSync(log), true);
+  assert.equal(rotateLog(log, NaN).rotated, false);
 });

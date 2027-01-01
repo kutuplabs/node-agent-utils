@@ -53,7 +53,7 @@ import { rotateLog, readLogWithRotated } from 'node-agent-utils/log-rotate';
 rotateLog('app.log', 10 * 1024 * 1024, 1); // -> { rotated, bytes, reason? }
 ```
 
-Run it before the writer opens the file (for example at the top of the `.bat` that does `>> app.log`). The main file is removed after rotation; the writer recreates it. It never throws.
+Run it before the writer opens the file (for example at the top of the `.bat` that does `>> app.log`). The main file is removed after rotation; the writer recreates it. It never throws. If the log cannot be moved (on Windows, a writer still has it open), nothing is rotated and the older copies stay as they are. `--max-bytes` is a plain number of bytes; the command refuses a value or option it does not know.
 
 ### vitest-reliable
 
@@ -65,7 +65,8 @@ Needs `vitest` in the project it runs in. `VITEST_IDLE_MS` (default `240000`) is
 
 1. No output for `VITEST_IDLE_MS` -> the process tree is killed and the run counts as an infrastructure failure.
 2. Infrastructure failure (hang, crashed worker, out of memory) -> the whole run is retried once.
-3. Ordinary failures -> only the failed files are re-run once with `VITEST_MAX_WORKERS=1`; green there means green.
+3. Ordinary failures -> only the failed files are re-run once with `VITEST_MAX_WORKERS=1` and your options; green there means green.
+4. If those files do not explain the whole red run (an error outside a test, coverage on, `--bail` stopped it early) -> everything is re-run once with one worker instead. This takes longer.
 
 ## Test
 
